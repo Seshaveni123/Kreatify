@@ -1,0 +1,23 @@
+{
+  "expo": {
+    "name": "MusePilot",
+    "slug": "musepilot-mobile",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "splash": {
+      "backgroundColor": "#F6F6EA"
+    },
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "io.musepilot.app"
+    },
+    "android": {
+      "package": "io.musepilot.app"
+    },
+    "plugins": [
+      "expo-secure-store",
+      "expo-notifications"
+    ]
+  }
+}

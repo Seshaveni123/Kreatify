@@ -1,0 +1,109 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "DM Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --color-rosewood: #9A6164;
+  --color-rosewood-hover: #834F52;
+  --color-taupe: #BCA89A;
+  --color-blush: #E2CBC0;
+  --color-ivory: #F6F6EA;
+  --color-ivory-elevated: #FAF9F2;
+  --color-border-clay: #8A7161;
+  --color-destructive-clay: #1E1C18;
+  --color-ink: #352C29;
+  --color-ink-muted: #806B60;
+}
+
+:root {
+  --mp-primary: #9A6164;
+  --mp-primary-hover: #834F52;
+  --mp-secondary: #BCA89A;
+  --mp-accent: #E2CBC0;
+  --mp-muted-rose: #E2CBC0;
+  --mp-bg: #F6F6EA;
+  --mp-card: #F6F6EA;
+  --mp-card-elevated: #FAF9F2;
+  --mp-border: #8A7161;
+  --mp-border-soft: rgba(138, 113, 97, 0.28);
+  --mp-destructive: #1E1C18;
+  --mp-text: #352C29;
+  --mp-text-secondary: #806B60;
+}
+
+html {
+  scroll-behavior: smooth;
+  font-family: "DM Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+html::-webkit-scrollbar,
+body::-webkit-scrollbar {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+}
+
+body {
+  background-color: var(--mp-bg);
+  color: var(--mp-text);
+  margin: 0;
+}
+
+.font-cavolini {
+  font-family: "Cavolini", "Caveat", "DM Sans", cursive, sans-serif;
+}
+
+.font-editorial {
+  font-family: "Playfair Display", Georgia, serif;
+}
+
+.font-jakarta {
+  font-family: "Plus Jakarta Sans", "DM Sans", sans-serif;
+}
+
+.font-syne {
+  font-family: "Syne", "DM Sans", sans-serif;
+}
+
+@keyframes mp-marquee-rtl {
+  0% {
+    transform: translateX(0%);
+  }
+  100% {
+    transform: translateX(-50%);
+  }
+}
+
+.mp-marquee-track {
+  display: flex;
+  width: max-content;
+  animation: mp-marquee-rtl 36s linear infinite;
+}
+
+.mp-marquee-wrapper:hover .mp-marquee-track {
+  animation-play-state: paused;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mp-marquee-track {
+    animation: none;
+    flex-wrap: wrap;
+    width: 100%;
+  }
+}
+
+.mp-card {
+  background-color: var(--mp-card-elevated);
+  border: 1px solid var(--mp-border-soft);
+  border-radius: 1rem;
+  box-shadow: 0 2px 14px rgba(53, 44, 41, 0.04);
+}
+
+.mp-hairline {
+  border-color: var(--mp-border-soft);
+}
