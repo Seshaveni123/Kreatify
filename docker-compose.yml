@@ -34,9 +34,9 @@ services:
       redis:
         condition: service_healthy
     ports:
-      - "8000:8000"
+      - "8000:8080"
     command: >
-      sh -c "python manage.py migrate && gunicorn config.wsgi:application --bind 0.0.0.0:8000 --workers 3"
+      sh -c "python manage.py migrate && gunicorn config.wsgi:application --bind 0.0.0.0:8080 --workers 3"
 
   celery-worker:
     build: ./backend
@@ -65,7 +65,7 @@ services:
     depends_on:
       - backend
     ports:
-      - "80:80"
+      - "80:8080"
 
   prometheus:
     image: prom/prometheus:v2.55.0
