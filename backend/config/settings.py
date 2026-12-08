@@ -201,6 +201,7 @@ CELERY_TASK_SERIALIZER = "json"
 META_APP_ID = os.getenv("META_APP_ID", "")
 META_APP_SECRET = os.getenv("META_APP_SECRET", "")
 META_REDIRECT_URI = os.getenv("META_REDIRECT_URI", "http://localhost:5173/dashboard/analytics/callback")
+META_OAUTH_SCOPES = os.getenv("META_OAUTH_SCOPES", "public_profile,email")
 LLM_PROVIDER = os.getenv("LLM_PROVIDER", "gemini")
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
 OPENAI_API_KEY = os.getenv("OPENAI_API_KEY", "")
