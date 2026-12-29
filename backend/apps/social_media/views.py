@@ -204,7 +204,7 @@ class InstagramOAuthStartView(APIView):
             {
                 "client_id": settings.META_APP_ID,
                 "redirect_uri": settings.META_REDIRECT_URI,
-                "scope": getattr(settings, "META_OAUTH_SCOPES", "public_profile,email"),
+                "scope": getattr(settings, "META_OAUTH_SCOPES", "public_profile"),
                 "response_type": "code",
                 "state": state,
             }
