@@ -249,8 +249,21 @@ class InstagramOAuthStartView(APIView):
                     "message": "Meta App credentials (META_APP_ID / META_APP_SECRET) are not configured. You can connect a clearly labelled Demo Instagram Account to test all analytics workflows.",
                 }
             )
+        config_id = getattr(settings, "META_LOGIN_CONFIG_ID", "")
         provider = getattr(settings, "META_OAUTH_PROVIDER", "instagram")
-        if provider == "instagram":
+        if config_id:
+            params = urlencode(
+                {
+                    "client_id": settings.META_APP_ID,
+                    "redirect_uri": settings.META_REDIRECT_URI,
+                    "config_id": config_id,
+                    "override_default_response_type": "true",
+                    "response_type": "code",
+                    "state": state,
+                }
+            )
+            auth_url = f"https://www.facebook.com/v20.0/dialog/oauth?{params}"
+        elif provider == "instagram":
             params = urlencode(
                 {
                     "enable_fb_login": "0",
@@ -328,9 +341,11 @@ class SocialAccountListConnectView(APIView):
             if not code or state != request.session.get("meta_oauth_state"):
                 return Response({"detail": "Invalid OAuth state or code."}, status=status.HTTP_400_BAD_REQUEST)
 
+            config_id = getattr(settings, "META_LOGIN_CONFIG_ID", "")
             provider = getattr(settings, "META_OAUTH_PROVIDER", "instagram")
+            use_instagram_direct = provider == "instagram" and not config_id
             with httpx.Client(timeout=15.0) as client:
-                if provider == "instagram":
+                if use_instagram_direct:
                     token_resp = client.post(
                         "https://api.instagram.com/oauth/access_token",
                         data={
@@ -383,7 +398,7 @@ class SocialAccountListConnectView(APIView):
                 },
             )
             try:
-                if provider == "instagram":
+                if use_instagram_direct:
                     _sync_live_instagram_direct(account, access_token)
                 else:
                     _sync_live_instagram_graph(account, access_token)

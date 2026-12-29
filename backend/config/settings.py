@@ -201,6 +201,7 @@ CELERY_TASK_SERIALIZER = "json"
 
 # External Integrations (Meta / Instagram / LLM)
 META_OAUTH_PROVIDER = os.getenv("META_OAUTH_PROVIDER", "instagram").lower()
+META_LOGIN_CONFIG_ID = os.getenv("META_LOGIN_CONFIG_ID", "")
 META_APP_ID = os.getenv("INSTAGRAM_APP_ID") or os.getenv("META_APP_ID", "")
 META_APP_SECRET = os.getenv("INSTAGRAM_APP_SECRET") or os.getenv("META_APP_SECRET", "")
 META_REDIRECT_URI = os.getenv("META_REDIRECT_URI", "http://localhost:5173/dashboard/analytics/callback")
