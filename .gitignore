@@ -29,3 +29,10 @@ mobile/dist/
 .vscode/
 .idea/
 .DS_Store
+
+# Terraform
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+!*.tfvars.example
