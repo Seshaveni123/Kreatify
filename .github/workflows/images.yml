@@ -33,7 +33,7 @@ jobs:
           push: true
           tags: |
             ghcr.io/seshaveni123/kreatify-backend:latest
-            ghcr.io/seshaveni123/kreatify-backend:v2
+            ghcr.io/seshaveni123/kreatify-backend:v3
 
       - name: Build and push frontend image
         uses: docker/build-push-action@v6

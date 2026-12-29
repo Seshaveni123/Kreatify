@@ -199,11 +199,17 @@ CELERY_RESULT_BACKEND = os.getenv("CELERY_RESULT_BACKEND", "redis://localhost:63
 CELERY_ACCEPT_CONTENT = ["json"]
 CELERY_TASK_SERIALIZER = "json"
 
-# External Integrations (Meta / LLM)
-META_APP_ID = os.getenv("META_APP_ID", "")
-META_APP_SECRET = os.getenv("META_APP_SECRET", "")
+# External Integrations (Meta / Instagram / LLM)
+META_OAUTH_PROVIDER = os.getenv("META_OAUTH_PROVIDER", "instagram").lower()
+META_APP_ID = os.getenv("INSTAGRAM_APP_ID") or os.getenv("META_APP_ID", "")
+META_APP_SECRET = os.getenv("INSTAGRAM_APP_SECRET") or os.getenv("META_APP_SECRET", "")
 META_REDIRECT_URI = os.getenv("META_REDIRECT_URI", "http://localhost:5173/dashboard/analytics/callback")
-META_OAUTH_SCOPES = os.getenv("META_OAUTH_SCOPES", "public_profile")
+META_OAUTH_SCOPES = os.getenv(
+    "META_OAUTH_SCOPES",
+    "instagram_business_basic,instagram_business_manage_insights"
+    if META_OAUTH_PROVIDER == "instagram"
+    else "public_profile",
+)
 LLM_PROVIDER = os.getenv("LLM_PROVIDER", "gemini")
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
 OPENAI_API_KEY = os.getenv("OPENAI_API_KEY", "")

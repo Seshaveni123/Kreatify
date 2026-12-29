@@ -20,6 +20,90 @@ from common.encryption import decrypt_value, encrypt_value
 from common.permissions import IsWorkspaceWriteAllowed
 
 
+def _upsert_media_items(account: ConnectedSocialAccount, items: list[dict], today):
+    """Persist fetched Instagram media items and daily engagement snapshots."""
+    for item in items:
+        ts = item.get("timestamp")
+        pub_dt = datetime.fromisoformat(ts.replace("Z", "+00:00")) if ts else timezone.now()
+        caption = item.get("caption") or ""
+        tags = [w.lstrip("#") for w in caption.split() if w.startswith("#")][:10]
+        mtype = item.get("media_type", "IMAGE")
+        if mtype == "VIDEO":
+            mtype = "REEL"
+        post, _ = SocialMediaPost.objects.update_or_create(
+            account=account,
+            ig_media_id=item["id"],
+            defaults={
+                "workspace": account.workspace,
+                "media_type": mtype,
+                "caption": caption,
+                "hashtags": tags,
+                "permalink": item.get("permalink") or "",
+                "thumbnail_url": item.get("thumbnail_url") or "",
+                "published_at": pub_dt,
+            },
+        )
+        likes = int(item.get("like_count", 0))
+        comments = int(item.get("comments_count", 0))
+        reach = max(account.followers_count, 1)
+        eng = Decimal(str(round(((likes + comments) / reach) * 100, 2)))
+        PostMetric.objects.update_or_create(
+            post=post,
+            snapshot_date=today,
+            defaults={
+                "views": likes * 12,
+                "reach": reach,
+                "likes": likes,
+                "comments": comments,
+                "engagement_rate": eng,
+            },
+        )
+
+
+def _sync_live_instagram_direct(account: ConnectedSocialAccount, access_token: str):
+    """Fetch Business/Creator profile and media directly from graph.instagram.com (Instagram Login)."""
+    graph_base = "https://graph.instagram.com/v21.0"
+    today = timezone.now().date()
+    with httpx.Client(timeout=15.0) as client:
+        prof_resp = client.get(
+            f"{graph_base}/me",
+            params={
+                "fields": "user_id,username,name,account_type,followers_count,follows_count,media_count",
+                "access_token": access_token,
+            },
+        )
+        prof = prof_resp.json()
+        if prof_resp.status_code != 200 or "username" not in prof:
+            raise ValueError(prof.get("error", {}).get("message", "Failed to fetch Instagram profile."))
+
+        account.ig_user_id = str(prof.get("user_id") or prof.get("id") or "")
+        account.username = prof.get("username", account.username)
+        account.full_name = prof.get("name", account.full_name)
+        account.account_type = "INSTAGRAM_DIRECT"
+        account.followers_count = int(prof.get("followers_count", 0))
+        account.follows_count = int(prof.get("follows_count", 0))
+        account.media_count = int(prof.get("media_count", 0))
+        account.last_synced_at = timezone.now()
+        account.save()
+
+        AudienceSnapshot.objects.update_or_create(
+            account=account,
+            snapshot_date=today,
+            defaults={"followers_count": account.followers_count, "follower_delta": 0, "reach_total": 0},
+        )
+
+        media_resp = client.get(
+            f"{graph_base}/me/media",
+            params={
+                "fields": "id,caption,media_type,permalink,thumbnail_url,timestamp,like_count,comments_count",
+                "limit": 25,
+                "access_token": access_token,
+            },
+        )
+        if media_resp.status_code == 200:
+            _upsert_media_items(account, media_resp.json().get("data", []), today)
+
+
 def _sync_live_instagram_graph(account: ConnectedSocialAccount, access_token: str):
     """Fetch Business/Creator profile and media posts from Meta's official Graph API."""
     graph_base = "https://graph.facebook.com/v20.0"
@@ -79,42 +163,7 @@ def _sync_live_instagram_graph(account: ConnectedSocialAccount, access_token: st
             },
         )
         if media_resp.status_code == 200:
-            for item in media_resp.json().get("data", []):
-                ts = item.get("timestamp")
-                pub_dt = datetime.fromisoformat(ts.replace("Z", "+00:00")) if ts else timezone.now()
-                caption = item.get("caption") or ""
-                tags = [w.lstrip("#") for w in caption.split() if w.startswith("#")][:10]
-                mtype = item.get("media_type", "IMAGE")
-                if mtype == "VIDEO":
-                    mtype = "REEL"
-                post, _ = SocialMediaPost.objects.update_or_create(
-                    account=account,
-                    ig_media_id=item["id"],
-                    defaults={
-                        "workspace": account.workspace,
-                        "media_type": mtype,
-                        "caption": caption,
-                        "hashtags": tags,
-                        "permalink": item.get("permalink") or "",
-                        "thumbnail_url": item.get("thumbnail_url") or "",
-                        "published_at": pub_dt,
-                    },
-                )
-                likes = int(item.get("like_count", 0))
-                comments = int(item.get("comments_count", 0))
-                reach = max(account.followers_count, 1)
-                eng = Decimal(str(round(((likes + comments) / reach) * 100, 2)))
-                PostMetric.objects.update_or_create(
-                    post=post,
-                    snapshot_date=today,
-                    defaults={
-                        "views": likes * 12,
-                        "reach": reach,
-                        "likes": likes,
-                        "comments": comments,
-                        "engagement_rate": eng,
-                    },
-                )
+            _upsert_media_items(account, media_resp.json().get("data", []), today)
 
 
 def _seed_demo_instagram_data(account: ConnectedSocialAccount):
@@ -200,20 +249,40 @@ class InstagramOAuthStartView(APIView):
                     "message": "Meta App credentials (META_APP_ID / META_APP_SECRET) are not configured. You can connect a clearly labelled Demo Instagram Account to test all analytics workflows.",
                 }
             )
-        params = urlencode(
-            {
-                "client_id": settings.META_APP_ID,
-                "redirect_uri": settings.META_REDIRECT_URI,
-                "scope": getattr(settings, "META_OAUTH_SCOPES", "public_profile"),
-                "response_type": "code",
-                "state": state,
-            }
-        )
+        provider = getattr(settings, "META_OAUTH_PROVIDER", "instagram")
+        if provider == "instagram":
+            params = urlencode(
+                {
+                    "enable_fb_login": "0",
+                    "force_authentication": "1",
+                    "client_id": settings.META_APP_ID,
+                    "redirect_uri": settings.META_REDIRECT_URI,
+                    "response_type": "code",
+                    "scope": getattr(
+                        settings,
+                        "META_OAUTH_SCOPES",
+                        "instagram_business_basic,instagram_business_manage_insights",
+                    ),
+                    "state": state,
+                }
+            )
+            auth_url = f"https://www.instagram.com/oauth/authorize?{params}"
+        else:
+            params = urlencode(
+                {
+                    "client_id": settings.META_APP_ID,
+                    "redirect_uri": settings.META_REDIRECT_URI,
+                    "scope": getattr(settings, "META_OAUTH_SCOPES", "public_profile"),
+                    "response_type": "code",
+                    "state": state,
+                }
+            )
+            auth_url = f"https://www.facebook.com/v20.0/dialog/oauth?{params}"
         return Response(
             {
                 "configured": True,
                 "demo_mode_available": False,
-                "authorization_url": f"https://www.facebook.com/v20.0/dialog/oauth?{params}",
+                "authorization_url": auth_url,
                 "state": state,
             }
         )
@@ -254,28 +323,52 @@ class SocialAccountListConnectView(APIView):
                     {"detail": "Meta OAuth is not configured on the server (META_APP_ID / META_APP_SECRET)."},
                     status=status.HTTP_400_BAD_REQUEST,
                 )
-            code = request.data.get("code", "")
+            code = (request.data.get("code") or "").rstrip("#_")
             state = request.data.get("state", "")
             if not code or state != request.session.get("meta_oauth_state"):
                 return Response({"detail": "Invalid OAuth state or code."}, status=status.HTTP_400_BAD_REQUEST)
 
+            provider = getattr(settings, "META_OAUTH_PROVIDER", "instagram")
             with httpx.Client(timeout=15.0) as client:
-                token_resp = client.get(
-                    "https://graph.facebook.com/v20.0/oauth/access_token",
-                    params={
-                        "client_id": settings.META_APP_ID,
-                        "client_secret": settings.META_APP_SECRET,
-                        "redirect_uri": settings.META_REDIRECT_URI,
-                        "code": code,
-                    },
-                )
-                token_data = token_resp.json()
-                if token_resp.status_code != 200 or "access_token" not in token_data:
-                    return Response(
-                        {"detail": token_data.get("error", {}).get("message", "Meta OAuth token exchange failed.")},
-                        status=status.HTTP_400_BAD_REQUEST,
+                if provider == "instagram":
+                    token_resp = client.post(
+                        "https://api.instagram.com/oauth/access_token",
+                        data={
+                            "client_id": settings.META_APP_ID,
+                            "client_secret": settings.META_APP_SECRET,
+                            "grant_type": "authorization_code",
+                            "redirect_uri": settings.META_REDIRECT_URI,
+                            "code": code,
+                        },
                     )
-                access_token = token_data["access_token"]
+                    token_data = token_resp.json()
+                    if token_resp.status_code != 200 or "access_token" not in token_data:
+                        return Response(
+                            {
+                                "detail": token_data.get("error_message")
+                                or token_data.get("error", {}).get("message")
+                                or "Instagram OAuth token exchange failed."
+                            },
+                            status=status.HTTP_400_BAD_REQUEST,
+                        )
+                    access_token = token_data["access_token"]
+                else:
+                    token_resp = client.get(
+                        "https://graph.facebook.com/v20.0/oauth/access_token",
+                        params={
+                            "client_id": settings.META_APP_ID,
+                            "client_secret": settings.META_APP_SECRET,
+                            "redirect_uri": settings.META_REDIRECT_URI,
+                            "code": code,
+                        },
+                    )
+                    token_data = token_resp.json()
+                    if token_resp.status_code != 200 or "access_token" not in token_data:
+                        return Response(
+                            {"detail": token_data.get("error", {}).get("message", "Meta OAuth token exchange failed.")},
+                            status=status.HTTP_400_BAD_REQUEST,
+                        )
+                    access_token = token_data["access_token"]
 
             account, _ = ConnectedSocialAccount.objects.update_or_create(
                 workspace=request.active_workspace,
@@ -290,7 +383,10 @@ class SocialAccountListConnectView(APIView):
                 },
             )
             try:
-                _sync_live_instagram_graph(account, access_token)
+                if provider == "instagram":
+                    _sync_live_instagram_direct(account, access_token)
+                else:
+                    _sync_live_instagram_graph(account, access_token)
             except ValueError as exc:
                 return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
             return Response(
@@ -344,7 +440,10 @@ class SocialAccountSyncView(APIView):
         if not token:
             return Response({"detail": "No stored OAuth token found. Please reconnect."}, status=status.HTTP_400_BAD_REQUEST)
         try:
-            _sync_live_instagram_graph(account, token)
+            if account.account_type == "INSTAGRAM_DIRECT" or getattr(settings, "META_OAUTH_PROVIDER", "instagram") == "instagram":
+                _sync_live_instagram_direct(account, token)
+            else:
+                _sync_live_instagram_graph(account, token)
         except ValueError as exc:
             return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
         return Response({"detail": "Synced live Instagram Business/Creator metrics.", "is_demo_mode": False})
